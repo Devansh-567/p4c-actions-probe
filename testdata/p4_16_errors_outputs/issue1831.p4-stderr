@@ -1,6 +1,6 @@
-issue1831.p4(9): [--Wwarn=unused] warning: 'x' is unused
+issue1831.p4(9): [--Wwarn=unused] warning: 'foo' is unused
 void foo(int<32> x = true) {
-                 ^
+     ^^^
 issue1831.p4(9): [--Werror=type-error] error: 'true'
 void foo(int<32> x = true) {
                      ^^^^

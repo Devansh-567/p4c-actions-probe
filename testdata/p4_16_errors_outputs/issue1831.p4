@@ -1,3 +1,2 @@
-void foo(int<32> x = true) {
+void foo(int<32> x=true) {
 }
-
