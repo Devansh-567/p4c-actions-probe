@@ -1,0 +1,3 @@
+chain1.p4(17): [--Wwarn=uninitialized-use] warning: x may be uninitialized
+        transition select (x) {
+                           ^

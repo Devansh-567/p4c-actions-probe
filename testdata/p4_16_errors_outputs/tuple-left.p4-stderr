@@ -1,0 +1,4 @@
+tuple-left.p4(12):syntax error, unexpected ","
+        { a,
+           ^
+[--Werror=overlimit] error: 1 errors encountered, aborting compilation

@@ -1,0 +1,12 @@
+/*
+ * SPDX-FileCopyrightText: 2024 Intel Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#ifndef GIT_SHA_VERSION_H_
+#define GIT_SHA_VERSION_H_
+
+#define BF_P4C_GIT_SHA "@P4C_GIT_SHA@"
+
+#endif  // GIT_SHA_VERSION_H_

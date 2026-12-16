@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 The P4 Language Consortium & Devansh Singh
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: "regen-issue1831-goldens"
+
+on:
+  push:
+    branches: [tmp-regen-issue1831-goldens]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  regen:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison build-essential ccache flex libfl-dev libgc-dev \
+            libgmp-dev libboost-dev ninja-build python3-dev
+
+      - name: Configure
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_UNIFIED_COMPILATION=ON \
+            -DENABLE_GTESTS=OFF \
+            -DENABLE_WERROR=OFF \
+            -DENABLE_BMV2=OFF \
+            -DENABLE_EBPF=OFF \
+            -DENABLE_UBPF=OFF \
+            -DENABLE_P4FMT=OFF \
+            -DENABLE_P4C_GRAPHS=OFF \
+            -DENABLE_TEST_TOOLS=OFF \
+            -DENABLE_DOCS=OFF \
+            -DSUPPORT_P4_14=OFF \
+            -DP4C_USE_PREINSTALLED_MULTIPRECISION=ON
+
+      - name: Build
+        run: cmake --build build -j 4
+
+      - name: Sanity check driver
+        run: |
+          test -x build/p4test
+          ./build/p4test --version
+
+      - name: List matching tests
+        run: ctest --test-dir build -N -R issue1831
+
+      - name: Regenerate goldens
+        run: P4TEST_REPLACE=1 ctest --test-dir build -R issue1831 -V
+
+      - name: Commit goldens
+        run: |
+          git config user.name "regen-goldens"
+          git config user.email "regen-goldens@users.noreply.github.com"
+          git add testdata/p4_16_errors_outputs
+          git diff --cached --stat
+          git commit -m "regen goldens" || echo "nothing to commit"
+          git push
+# retrigger

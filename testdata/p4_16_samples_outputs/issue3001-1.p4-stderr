@@ -1,0 +1,3 @@
+issue3001-1.p4(42): [--Wwarn=uninitialized-use] warning: s may not be completely initialized
+    return s;
+           ^

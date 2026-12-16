@@ -1,0 +1,30 @@
+#!/bin/bash
+
+# SPDX-FileCopyrightText: 2025 Mojatatu Networks
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+set -e
+
+SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+RELEASE_URL=https://github.com/p4tc-dev/linux-p4tc-pub/releases/download/release-v17-rc11
+IMAGE=linux-image-7.3.0p4tc-v17-rc11+_7.3.0p4tc-v17.rc11-g84617ed206cf-1_amd64.deb
+SHA256=02b3cbd0bd65e872639658838205508883c46ca622b0866eb808761f94854722
+
+package=$(mktemp)
+trap 'rm -f "$package"' EXIT
+curl --fail --location --silent --show-error --retry 3 "$RELEASE_URL/$IMAGE" -o "$package"
+echo "$SHA256  $package" | sha256sum --check
+dpkg-deb --extract "$package" "$SCRIPT_DIR/extracted_deb"

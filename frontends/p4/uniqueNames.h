@@ -1,0 +1,185 @@
+/*
+ * SPDX-FileCopyrightText: 2013 Barefoot Networks, Inc.
+ * Copyright 2013-present Barefoot Networks, Inc.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#ifndef FRONTENDS_P4_UNIQUENAMES_H_
+#define FRONTENDS_P4_UNIQUENAMES_H_
+
+#include <memory>
+#include <optional>
+
+#include "frontends/common/resolveReferences/referenceMap.h"
+#include "frontends/common/resolveReferences/resolveReferences.h"
+#include "frontends/p4/typeMap.h"
+#include "ir/ir.h"
+#include "ir/pass_manager.h"
+#include "ir/visitor.h"
+
+namespace P4 {
+
+class RenameMap {
+    /// Internal declaration name
+    std::map<const IR::IDeclaration *, cstring> newName;
+    /// Map from method call to action that is being called
+    std::map<const IR::MethodCallExpression *, const IR::P4Action *> actionCall;
+
+ public:
+    /// @brief Add rename entry for the declaration to be named with the given name.
+    /// @param allowOverride If set to true, don't fail if a new name was already set but replace it
+    /// instead.
+    void setNewName(const IR::IDeclaration *decl, cstring name, bool allowOverride = false);
+
+    /// Get new name for the declaration, fails if none exists.
+    cstring getName(const IR::IDeclaration *decl) const {
+        auto n = get(decl);
+        BUG_CHECK(n.has_value(), "%1%: no new name", decl);
+        return *n;
+    }
+
+    /// @returns true if there is a new name for the declaration, false otherwise.
+    bool toRename(const IR::IDeclaration *decl) const {
+        CHECK_NULL(decl);
+        return newName.find(decl) != newName.end();
+    }
+
+    /// Get new name for the declaration (wrapped in optional), or std::nullopt if there is none.
+    std::optional<cstring> get(const IR::IDeclaration *decl) const {
+        CHECK_NULL(decl);
+        if (auto it = newName.find(decl); it != newName.end()) {
+            return it->second;
+        }
+        return {};
+    }
+
+    void foundInTable(const IR::P4Action *action);
+    void markActionCall(const IR::P4Action *action, const IR::MethodCallExpression *call);
+    const IR::P4Action *actionCalled(const IR::MethodCallExpression *expression) const;
+};
+
+/// Give unique names to various declarations to make it easier to
+/// move declarations around.
+class UniqueNames : public PassManager {
+ private:
+    std::shared_ptr<RenameMap> renameMap;
+
+ public:
+    UniqueNames();
+};
+
+/// Finds and allocates new names for some symbols:
+/// Declaration_Variable, Declaration_Constant, Declaration_Instance,
+/// P4Table, P4Action.
+class FindSymbols : public Inspector {
+    MinimalNameGenerator nameGen;  // used to generate new names
+    RenameMap *renameMap;
+
+ public:
+    bool isTopLevel() const {
+        return !isInContext<IR::P4Parser>() && !isInContext<IR::P4Control>();
+    }
+    explicit FindSymbols(RenameMap &renameMap) : renameMap(&renameMap) { setName("FindSymbols"); }
+    profile_t init_apply(const IR::Node *node) override {
+        auto rv = Inspector::init_apply(node);
+        node->apply(nameGen);
+        return rv;
+    }
+
+    void doDecl(const IR::Declaration *decl) {
+        cstring newName = nameGen.newName(decl->getName().string_view());
+        renameMap->setNewName(decl, newName);
+    }
+    void postorder(const IR::Declaration_Variable *decl) override { doDecl(decl); }
+    void postorder(const IR::Declaration_Constant *decl) override {
+        // Skip toplevel constants with names like __
+        // We assume that these do not clash and no new symbols with
+        // these names will be added.
+        if (decl->getName().name.startsWith("__") && getParent<IR::P4Program>()) return;
+        doDecl(decl);
+    }
+    void postorder(const IR::Declaration_Instance *decl) override {
+        if (!isTopLevel()) doDecl(decl);
+    }
+    void postorder(const IR::P4Table *decl) override { doDecl(decl); }
+    void postorder(const IR::P4Action *decl) override {
+        if (!isTopLevel()) doDecl(decl);
+    }
+    void postorder(const IR::P4ValueSet *decl) override {
+        if (!isTopLevel()) doDecl(decl);
+    }
+};
+
+class RenameSymbols : public Transform, public ResolutionContext {
+ protected:
+    const RenameMap *renameMap;
+
+    /// Return the new name of the current declaration, if any.
+    std::optional<IR::ID> getName() const;
+    /// Return the new name of @p decl, if any.
+    /// @param decl The declaration in the original IR.
+    std::optional<IR::ID> getName(const IR::IDeclaration *decl) const;
+
+    /// Rename any declaration where we want to add @name annotation with the original name.
+    /// Has to be a template as there is no common base for declarations with annotations member.
+    template <typename D>
+    const IR::Node *renameDeclWithNameAnnotation(D *decl) {
+        auto name = getName();
+        if (name.has_value() && *name != decl->name) {
+            decl->addAnnotationIfNew(IR::Annotation::nameAnnotation,
+                                     new IR::StringLiteral(decl->name));
+            decl->name = *name;
+        }
+        return decl;
+    }
+
+ public:
+    explicit RenameSymbols(const RenameMap &renameMap) : renameMap(&renameMap) {
+        visitDagOnce = false;
+        setName("RenameSymbols");
+    }
+    const IR::Node *postorder(IR::Declaration_Variable *decl) override;
+    const IR::Node *postorder(IR::Declaration_Constant *decl) override;
+    const IR::Node *postorder(IR::PathExpression *expression) override;
+    const IR::Node *postorder(IR::Declaration_Instance *decl) override;
+    const IR::Node *postorder(IR::P4Table *decl) override;
+    const IR::Node *postorder(IR::P4Action *decl) override;
+    const IR::Node *postorder(IR::P4ValueSet *decl) override;
+    const IR::Node *postorder(IR::Parameter *param) override;
+    const IR::Node *postorder(IR::Argument *argument) override;
+};
+
+/// Finds parameters for actions that will be given unique names
+class FindParameters : public Inspector {
+    MinimalNameGenerator nameGen;
+    RenameMap *renameMap;
+
+    void doParameters(const IR::ParameterList *pl) {
+        for (auto p : pl->parameters) {
+            cstring newName = nameGen.newName(p->name.string_view());
+            renameMap->setNewName(p, newName);
+        }
+    }
+
+ public:
+    explicit FindParameters(RenameMap &renameMap) : renameMap(&renameMap) {
+        setName("FindParameters");
+    }
+    void postorder(const IR::P4Action *action) override { doParameters(action->parameters); }
+    profile_t init_apply(const IR::Node *node) override;
+};
+
+/// Give each parameter of an action a new unique name
+/// This must also rename named arguments
+class UniqueParameters : public PassManager {
+ private:
+    std::shared_ptr<RenameMap> renameMap;
+
+ public:
+    explicit UniqueParameters(TypeMap *typeMap);
+};
+
+}  // namespace P4
+
+#endif /* FRONTENDS_P4_UNIQUENAMES_H_ */
