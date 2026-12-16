@@ -1,0 +1,7 @@
+name: probe
+on: push
+jobs:
+  p:
+    runs-on: ubuntu-22.04
+    steps:
+      - run: echo hi
