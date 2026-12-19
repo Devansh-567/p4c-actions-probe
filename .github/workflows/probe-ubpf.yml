@@ -12,14 +12,21 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             bison build-essential ccache clang flex libfl-dev libgc-dev \
             libgmp-dev libboost-dev ninja-build python3-dev python3-venv \
-            libpcap-dev curl ca-certificates
+            libpcap-dev gcc-multilib curl ca-certificates
       - run: |
           curl -LsSf https://astral.sh/uv/0.6.12/install.sh | sh
           echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ubpf-probe-${{ github.sha }}
+          restore-keys: ubpf-probe-
       - run: uv sync
       - run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DENABLE_UNIFIED_COMPILATION=ON \
             -DENABLE_GTESTS=OFF \
             -DENABLE_WERROR=OFF \
@@ -47,7 +54,25 @@ jobs:
             -R "^(p4|err)/.*const[-_]entries"
       - run: |
           for test in const-entries-mutable const-entries-mixed const-entries-duplicate; do
-            uv run build/ubpf-errors/testdata/ubpf/errors/$test.p4.test -f
+            if ./build/p4c-ubpf --Werror --Wdisable=unused -I build/p4include --target ubpf \
+                -o /tmp/$test.c "$PWD/testdata/ubpf/errors/$test.p4" \
+                2> /tmp/$test.stderr; then
+              echo "expected $test to fail"
+              exit 1
+            fi
+            TEST="$test" python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          name = os.environ["TEST"]
+          source = Path(f"testdata/ubpf/errors/{name}.p4").resolve().as_posix()
+          out = Path(f"/tmp/{name}.stderr").read_text().replace(source, f"{name}.p4").strip()
+          target = Path(f"testdata/output/ubpf/errors/{name}.p4-stderr")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(out + "\n")
+          print(f"--- {target} ---")
+          print(target.read_text())
+          PY
           done
       - run: |
           uv run ctest --test-dir build --output-on-failure -j 4 \
