@@ -1,0 +1,4 @@
+globalVar_e.p4(7):syntax error, unexpected ;, expecting (
+bit x;
+     ^
+[--Werror=overlimit] error: 1 errors encountered, aborting compilation

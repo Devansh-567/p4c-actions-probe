@@ -1,0 +1,3 @@
+issue3051.p4(12): [--Wwarn=uninitialized-use] warning: b may be uninitialized
+     b = !b;
+          ^

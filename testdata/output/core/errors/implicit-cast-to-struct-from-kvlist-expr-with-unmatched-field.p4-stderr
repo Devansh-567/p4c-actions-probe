@@ -1,0 +1,26 @@
+implicit-cast-to-struct-from-kvlist-expr-with-unmatched-field.p4(4): [--Wwarn=unused] warning: control 'C' is unused
+control C()() {
+        ^
+implicit-cast-to-struct-from-kvlist-expr-with-unmatched-field.p4(6): [--Wwarn=unused] warning: 's3' is unused
+    S s3 = { b = 2, ... };
+      ^^
+implicit-cast-to-struct-from-kvlist-expr-with-unmatched-field.p4(6): [--Werror=type-error] error: 's3'
+    S s3 = { b = 2, ... };
+      ^^
+  ---- Actual error:
+implicit-cast-to-struct-from-kvlist-expr-with-unmatched-field.p4(6): Field b in initializer is not a member of structure struct S
+      S s3 = { b = 2, ... };
+               ^
+implicit-cast-to-struct-from-kvlist-expr-with-unmatched-field.p4(3)
+  struct S {}
+         ^
+  ---- Originating from:
+implicit-cast-to-struct-from-kvlist-expr-with-unmatched-field.p4(6): Source expression '{ b = 2, ... = ... }' produces a result of type 'unknown struct' which cannot be assigned to a left-value with type 'struct S'
+      S s3 = { b = 2, ... };
+             ^^^^^^^^^^^^^^
+implicit-cast-to-struct-from-kvlist-expr-with-unmatched-field.p4(6)
+      S s3 = { b = 2, ... };
+             ^^^^^^^^^^^^^^
+implicit-cast-to-struct-from-kvlist-expr-with-unmatched-field.p4(3)
+  struct S {}
+         ^

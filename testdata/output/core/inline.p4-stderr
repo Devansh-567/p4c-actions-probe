@@ -1,0 +1,6 @@
+inline.p4(16): [--Wwarn=shadow] warning: 'y' shadows 'y'
+    action b(in bit x, out bit y)
+                               ^
+inline.p4(8)
+control p(out bit y)
+                  ^

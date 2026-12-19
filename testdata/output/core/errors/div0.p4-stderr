@@ -1,0 +1,15 @@
+div0.p4(7): [--Wwarn=unused] warning: 'act' is unused
+action act() {
+       ^^^
+div0.p4(9): [--Werror=expr] error: a / 0: Division by zero
+    a = a / 0;
+        ^^^^^
+div0.p4(10): [--Werror=expr] error: a % 0: Modulo by zero
+    a = a % 0;
+        ^^^^^
+div0.p4(11): [--Werror=expr] error: a / 0: Division by zero
+    a = a / 8w0;
+        ^^^^^^^
+div0.p4(12): [--Werror=expr] error: a % 0: Modulo by zero
+    a = a % 8w0;
+        ^^^^^^^

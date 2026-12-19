@@ -1,0 +1,6 @@
+compound-assignment.p4(55): [--Werror=invalid] error: hdr.p4calc.operand_a / hdr.p4calc.operand_b: could not evaluate expression at compilation time
+        result /= hdr.p4calc.operand_b;
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+compound-assignment.p4(61): [--Werror=invalid] error: hdr.p4calc.operand_a % hdr.p4calc.operand_b: could not evaluate expression at compilation time
+        result %= hdr.p4calc.operand_b;
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

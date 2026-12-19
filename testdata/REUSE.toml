@@ -1,0 +1,14 @@
+version = 1
+
+# This annotation covers all generated files under testdata/output/.
+# They do not need individual copyright and license annotations or .license files.
+
+[[annotations]]
+path = ["output/**"]
+SPDX-FileCopyrightText = "2026 The P4 Language Consortium"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["output/ebpf/psa/*.p4info.txtpb"]
+SPDX-FileCopyrightText = "2024 The P4 Language Consortium"
+SPDX-License-Identifier = "Apache-2.0"
