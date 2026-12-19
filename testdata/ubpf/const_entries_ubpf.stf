@@ -8,8 +8,8 @@
 # otherwise default action set_b(0xdead)
 
 # Control-plane writes to the const table must be rejected.
-add tbl 0 key.headers_h_a:0x1 pipe_set_b(data:0x22222222)
-add tbl 0 key.headers_h_a:0x3 pipe_set_b(data:0x33333333)
+add pipe_tbl 0 key.headers_h_a:0x1 pipe_set_b(data:0x22222222)
+add pipe_tbl 0 key.headers_h_a:0x3 pipe_set_b(data:0x33333333)
 
 packet 0 00000001 00000000
 expect 0 00000001 11111111
