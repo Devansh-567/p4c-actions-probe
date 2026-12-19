@@ -31,6 +31,7 @@ struct bpf_table {
     unsigned int value_size;    // size of the value structure
     unsigned int max_entries;   // Maximum of possible entries
     struct bpf_map *bpf_map;    // Pointer to the actual hash map
+    unsigned int is_const;      // Non-zero if entries cannot be modified
 };
 
 /// @brief Adds a new table to the registry.
@@ -38,6 +39,11 @@ struct bpf_table {
 /// an id to it. This operation uses a char name stored in "table" as a key.
 /// @return EXIT_FAILURE if map already exists or cannot be added.
 int registry_add(struct bpf_table *tbl);
+
+/// @brief Marks an existing table as immutable.
+/// @details Future updates and deletions through the registry are rejected.
+/// @return EXIT_FAILURE if the table cannot be found.
+int registry_mark_table_const(const char *name);
 
 /// @brief Removes a new table from the registry.
 /// @details Removes a table from the shared registry.

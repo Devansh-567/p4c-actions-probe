@@ -171,6 +171,18 @@ UBPFTable::UBPFTable(const UBPFProgram *program, const IR::TableBlock *table,
 
     setTableSize(table);
     setTableKind();
+
+    auto entriesProperty =
+        table->container->properties->getProperty(IR::TableProperties::entriesPropertyName);
+    if (entriesProperty == nullptr) return;
+
+    if (!entriesProperty->isConstant) {
+        ::P4::error(ErrorType::ERR_UNSUPPORTED_ON_TARGET,
+                    "%1%: uBPF target only supports 'const entries'", entriesProperty);
+        return;
+    }
+
+    constEntries = table->container->getEntries();
 }
 
 void UBPFTable::emitInstance(EBPF::CodeBuilder *builder) {
@@ -306,6 +318,29 @@ cstring UBPFTable::generateActionName(const IR::P4Action *action) {
         return this->noActionName;
     } else {
         return EBPF::EBPFObject::externalName(action);
+    }
+}
+
+void UBPFTable::emitActionAssignments(EBPF::CodeBuilder *builder, EBPF::CodeGenInspector &codeGen,
+                                      cstring valueName,
+                                      const IR::MethodCallExpression *actionCall) {
+    CHECK_NULL(actionCall);
+    auto mi = P4::MethodInstance::resolve(actionCall, program->refMap, program->typeMap);
+    auto ac = mi->to<P4::ActionCall>();
+    BUG_CHECK(ac != nullptr, "%1%: expected an action call", actionCall);
+    cstring actionName = generateActionName(ac->action);
+
+    builder->emitIndent();
+    builder->appendFormat("%s.action = %s", valueName.c_str(), actionName.c_str());
+    builder->endOfStatement(true);
+
+    for (auto p : mi->substitution.getParametersInArgumentOrder()) {
+        auto arg = mi->substitution.lookup(p);
+        builder->emitIndent();
+        builder->appendFormat("%s.u.%s.%s = ", valueName.c_str(), actionName.c_str(),
+                              p->externalName().c_str());
+        arg->apply(codeGen);
+        builder->endOfStatement(true);
     }
 }
 
@@ -465,6 +500,7 @@ void UBPFTable::emitInitializer(EBPF::CodeBuilder *builder) {
     builder->appendFormat(".u = {.%s = {", name.c_str());
     for (auto p : mi->substitution.getParametersInArgumentOrder()) {
         auto arg = mi->substitution.lookup(p);
+        builder->appendFormat(".%s = ", p->externalName().c_str());
         arg->apply(cg);
         builder->append(",");
     }
@@ -483,39 +519,43 @@ void UBPFTable::emitInitializer(EBPF::CodeBuilder *builder) {
     builder->blockEnd(true);
 
     // Check if there are const entries.
-    auto entries = t->getEntries();
+    auto entries = constEntries;
     if (entries == nullptr) return;
-    if (entries->entries.empty()) return;
 
-    if (keyGenerator == nullptr || keyGenerator->keyElements.empty()) {
-        ::P4::error(ErrorType::ERR_UNSUPPORTED_ON_TARGET,
-                    "%1%: const entries on tables without keys are not supported by the uBPF "
-                    "target",
-                    entries);
-        return;
-    }
-
-    for (auto c : keyGenerator->keyElements) {
-        auto mtdecl = program->refMap->getDeclaration(c->matchType->path, true);
-        auto matchType = mtdecl->getNode()->checkedTo<IR::Declaration_ID>();
-        if (matchType->name.name != P4::P4CoreLibrary::instance().exactMatch.name) {
+    if (!entries->entries.empty()) {
+        if (keyGenerator == nullptr || keyGenerator->keyElements.empty()) {
             ::P4::error(ErrorType::ERR_UNSUPPORTED_ON_TARGET,
-                        "%1%: const entries with non-exact match keys are not supported by the "
-                        "uBPF target",
+                        "%1%: const entries on tables without keys are not supported by the uBPF "
+                        "target",
                         entries);
+            constEntries = nullptr;
             return;
         }
 
-        auto ebpfType = ::P4::get(keyTypes, c);
-        CHECK_NULL(ebpfType);
-        if (!ebpfType->is<EBPF::EBPFScalarType>() ||
-            !EBPF::EBPFScalarType::generatesScalar(
-                ebpfType->to<EBPF::EBPFScalarType>()->implementationWidthInBits())) {
-            ::P4::error(ErrorType::ERR_UNSUPPORTED_ON_TARGET,
-                        "%1%: const entries with key type %2% are not supported by the uBPF "
-                        "target",
-                        c, ebpfType->type);
-            return;
+        for (auto c : keyGenerator->keyElements) {
+            auto mtdecl = program->refMap->getDeclaration(c->matchType->path, true);
+            auto matchType = mtdecl->getNode()->checkedTo<IR::Declaration_ID>();
+            if (matchType->name.name != P4::P4CoreLibrary::instance().exactMatch.name) {
+                ::P4::error(ErrorType::ERR_UNSUPPORTED_ON_TARGET,
+                            "%1%: const entries with non-exact match keys are not supported by "
+                            "the uBPF target",
+                            entries);
+                constEntries = nullptr;
+                return;
+            }
+
+            auto ebpfType = ::P4::get(keyTypes, c);
+            CHECK_NULL(ebpfType);
+            if (!ebpfType->is<EBPF::EBPFScalarType>() ||
+                !EBPF::EBPFScalarType::generatesScalar(
+                    ebpfType->to<EBPF::EBPFScalarType>()->implementationWidthInBits())) {
+                ::P4::error(ErrorType::ERR_UNSUPPORTED_ON_TARGET,
+                            "%1%: const entries with key type %2% are not supported by the uBPF "
+                            "target",
+                            c, ebpfType->type);
+                constEntries = nullptr;
+                return;
+            }
         }
     }
 
@@ -525,58 +565,9 @@ void UBPFTable::emitInitializer(EBPF::CodeBuilder *builder) {
     builder->appendFormat("INIT_UBPF_TABLE(\"%v\", sizeof(struct %v), sizeof(struct %v));",
                           dataMapName, keyTypeName, valueTypeName);
     builder->newline();
-
-    EBPF::CodeGenInspector entryCg(program->refMap, program->typeMap);
-    entryCg.setBuilder(builder);
-
-    for (auto e : entries->entries) {
-        builder->emitIndent();
-        builder->blockStart();
-
-        builder->emitIndent();
-        builder->appendFormat("struct %s key = {}", keyTypeName.c_str());
-        builder->endOfStatement(true);
-
-        auto entryKeys = e->getKeys()->components;
-        size_t keyIndex = 0;
-        for (auto c : keyGenerator->keyElements) {
-            cstring fieldName = ::P4::get(keyFieldNames, c);
-            CHECK_NULL(fieldName);
-            builder->emitIndent();
-            builder->appendFormat("key.%s = ", fieldName.c_str());
-            entryKeys.at(keyIndex++)->apply(entryCg);
-            builder->endOfStatement(true);
-        }
-
-        auto entryAction = e->getAction()->to<IR::MethodCallExpression>();
-        BUG_CHECK(entryAction != nullptr, "%1%: expected an action call", e->getAction());
-        auto entryMi = P4::MethodInstance::resolve(entryAction, program->refMap, program->typeMap);
-        auto entryAc = entryMi->to<P4::ActionCall>();
-        BUG_CHECK(entryAc != nullptr, "%1%: expected an action call", entryAction);
-        cstring actionName = generateActionName(entryAc->action);
-
-        builder->emitIndent();
-        builder->appendFormat("struct %s value = ", valueTypeName.c_str());
-        builder->blockStart();
-        builder->emitIndent();
-        builder->appendFormat(".action = %s,", actionName.c_str());
-        builder->newline();
-        builder->emitIndent();
-        builder->appendFormat(".u = {.%s = {", actionName.c_str());
-        for (auto p : entryMi->substitution.getParametersInArgumentOrder()) {
-            auto arg = entryMi->substitution.lookup(p);
-            arg->apply(entryCg);
-            builder->append(",");
-        }
-        builder->append("}},\n");
-        builder->blockEnd(false);
-        builder->endOfStatement(true);
-
-        builder->emitIndent();
-        builder->target->emitTableUpdate(builder, dataMapName, "key"_cs, "&value"_cs);
-        builder->endOfStatement(true);
-        builder->blockEnd(true);
-    }
+    builder->emitIndent();
+    builder->appendFormat("MARK_UBPF_TABLE_CONST(\"%v\");", dataMapName);
+    builder->newline();
     builder->blockEnd(true);
 }
 

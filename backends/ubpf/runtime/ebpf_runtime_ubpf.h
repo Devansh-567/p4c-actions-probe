@@ -22,6 +22,7 @@ typedef uint64_t (*packet_filter)(void *dp, struct standard_metadata *std_meta);
 void *run_and_record_output(packet_filter entry, const char *pcap_base, pcap_list_t *pkt_list, int debug);
 
 static void inline init_ubpf_table_test(char *name, unsigned int key_size, unsigned int value_size) {
+    if (registry_lookup_table(name) != NULL) return;
     struct bpf_table *tbl = malloc(sizeof(struct bpf_table));
     if (tbl == NULL) {
         perror("Failed to allocate memory for table");
@@ -32,7 +33,8 @@ static void inline init_ubpf_table_test(char *name, unsigned int key_size, unsig
         .type = 0,
         .key_size = key_size,
         .value_size = value_size,
-        .bpf_map = NULL
+        .bpf_map = NULL,
+        .is_const = 0
     };
     registry_add(tbl);
 }
@@ -52,6 +54,7 @@ static void inline init_ubpf_table_test(char *name, unsigned int key_size, unsig
     registry_update_table(#table, key, value, 0)
 
 #define INIT_UBPF_TABLE(name, key_size, value_size) init_ubpf_table_test("&"name, key_size, value_size)
+#define MARK_UBPF_TABLE_CONST(name) registry_mark_table_const("&"name)
 
 #define RUN(entry, pcap_base, num_pcaps, input_list, debug) \
     run_and_record_output(entry, pcap_base, input_list, debug)
