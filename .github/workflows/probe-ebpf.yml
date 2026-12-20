@@ -49,10 +49,10 @@ jobs:
             -o /tmp/forloop.c testdata/ebpf/classic/forloop.p4
           grep -n "loop_update_\|for_in_end_\|for (" /tmp/forloop.c
       - run: |
-          ctest --test-dir build -N -R forloop
-          P4TEST_REPLACE=1 uv run ctest --test-dir build -V -R "forloop"
+          ctest --test-dir build -N -R "testdata/ebpf/classic/forloop\\.p4$"
+          P4TEST_REPLACE=1 uv run ctest --test-dir build -V -R "testdata/ebpf/classic/forloop\\.p4$"
       - run: |
-          uv run ctest --test-dir build --output-on-failure -j 4 -R "forloop"
+          uv run ctest --test-dir build --output-on-failure -j 4 -R "testdata/ebpf/classic/forloop\\.p4$"
       - run: |
           git config user.name "regen-goldens"
           git config user.email "regen-goldens@users.noreply.github.com"
