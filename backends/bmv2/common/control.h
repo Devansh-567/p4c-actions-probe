@@ -492,32 +492,13 @@ class ControlConverter : public Inspector {
                     if (k->is<IR::Mask>()) {
                         auto km = k->to<IR::Mask>();
                         key->emplace("key", stringRepr(km->left->to<IR::Constant>()->value, k8));
-                        auto mask = km->right->to<IR::Constant>()->value;
-                        mask &= ((big_int(1) << keyWidth) - 1);
-                        auto trailing_zeros = [](const big_int &n, unsigned keyWidth) {
-                            if (n == 0) return static_cast<int>(keyWidth);
-                            int zeros = 0;
-                            big_int m = n;
-                            while ((m & 1) == 0) {
-                                m >>= 1;
-                                ++zeros;
-                            }
-                            return zeros;
-                        };
-                        auto count_ones = [](const big_int &n) {
-                            int ones = 0;
-                            big_int m = n;
-                            while (m != 0) {
-                                if (m & 1) ++ones;
-                                m >>= 1;
-                            }
-                            return ones;
-                        };
-                        auto len = trailing_zeros(mask, keyWidth);
-                        if (len + count_ones(mask) != static_cast<int>(keyWidth))
+                        auto mask = km->right->to<IR::Constant>()->value & Util::mask(keyWidth);
+                        int trailingZeros = mask == 0 ? keyWidth : P4::ffs(mask);
+                        int ones = P4::bitcount(mask);
+                        if (trailingZeros + ones != keyWidth)
                             ::P4::error(ErrorType::ERR_INVALID, "%1%: invalid mask for LPM key", k);
                         else
-                            key->emplace("prefix_length", keyWidth - len);
+                            key->emplace("prefix_length", keyWidth - trailingZeros);
                     } else if (k->is<IR::Constant>()) {
                         key->emplace("key", stringRepr(k->to<IR::Constant>()->value, k8));
                         key->emplace("prefix_length", keyWidth);
