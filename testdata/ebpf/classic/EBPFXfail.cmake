@@ -39,5 +39,5 @@ p4tools_add_xfail_reason(
 p4tools_add_xfail_reason(
   "testgen-p4c-ebpf"
   "Unhandled node type in EBPFCmdStepper: ForInStatement"
-  forloop_ebpf.p4
+  forloop.p4
 )

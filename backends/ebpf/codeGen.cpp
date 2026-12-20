@@ -457,6 +457,7 @@ bool CodeGenInspector::preorder(const IR::ForStatement *s) {
     builder->append("; ) ");
     builder->blockStart();
     builder->emitIndent();
+    static unsigned nextLoopUpdateLabel = 0;
     unsigned label = ++nextLoopUpdateLabel;
     loopUpdateLabels.push_back(label);
     visit(s->body);
@@ -489,6 +490,8 @@ bool CodeGenInspector::preorder(const IR::ForInStatement *s) {
     if (bits == nullptr || bits->isSigned || !EBPFScalarType::generatesScalar(bits->size))
         return notSupported(s);
     // Evaluate the bound once.
+    static unsigned nextForInEnd = 0;
+    static unsigned nextLoopUpdateLabel = 0;
     cstring endName = "for_in_end_" + Util::toString(++nextForInEnd);
     builder->blockStart();
     builder->emitIndent();

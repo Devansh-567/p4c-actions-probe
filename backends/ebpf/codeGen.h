@@ -47,8 +47,6 @@ class CodeGenInspector : public Inspector {
 
     /// Target labels for 'continue' in enclosing loops.
     std::vector<unsigned> loopUpdateLabels;
-    unsigned nextLoopUpdateLabel = 0;
-    unsigned nextForInEnd = 0;
 
  public:
     int expressionPrecedence;  /// precedence of current IR::Operation

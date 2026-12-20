@@ -1,0 +1,62 @@
+name: ebpf-probe
+on: push
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison build-essential ccache clang flex libfl-dev libgc-dev \
+            libgmp-dev libboost-dev ninja-build python3-dev python3-venv \
+            libpcap-dev libelf-dev zlib1g-dev curl ca-certificates
+      - run: |
+          curl -LsSf https://astral.sh/uv/0.6.12/install.sh | sh
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ebpf-probe-${{ github.sha }}
+          restore-keys: ubpf-probe-
+      - run: uv sync
+      - run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DENABLE_UNIFIED_COMPILATION=ON \
+            -DENABLE_GTESTS=OFF \
+            -DENABLE_WERROR=OFF \
+            -DENABLE_BMV2=OFF \
+            -DENABLE_EBPF=ON \
+            -DENABLE_UBPF=OFF \
+            -DENABLE_DPDK=OFF \
+            -DENABLE_TOFINO=OFF \
+            -DENABLE_P4TC=OFF \
+            -DENABLE_P4FMT=OFF \
+            -DENABLE_P4C_GRAPHS=OFF \
+            -DENABLE_TEST_TOOLS=OFF \
+            -DENABLE_DOCS=OFF \
+            -DSUPPORT_P4_14=OFF \
+            -DP4C_USE_PREINSTALLED_MULTIPRECISION=ON
+      - run: cmake --build build -j 4
+      - run: |
+          ./build/p4c-ebpf --Werror --Wdisable=unused -I build/p4include \
+            -I testdata/ebpf/classic --target test \
+            -o /tmp/forloop.c testdata/ebpf/classic/forloop.p4
+          grep -n "loop_update_\|for_in_end_\|for (" /tmp/forloop.c
+      - run: |
+          ctest --test-dir build -N -R forloop
+          P4TEST_REPLACE=1 uv run ctest --test-dir build -V -R "forloop"
+      - run: |
+          uv run ctest --test-dir build --output-on-failure -j 4 -R "forloop"
+      - run: |
+          git config user.name "regen-goldens"
+          git config user.email "regen-goldens@users.noreply.github.com"
+          git add testdata/output/ebpf/classic
+          git diff --cached --stat
+          git commit -m "regen ebpf goldens" || echo "nothing to commit"
+          git push origin HEAD:refs/heads/${GITHUB_REF#refs/heads/}
